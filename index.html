@@ -99,12 +99,6 @@
       margin-top: 15px;
       min-height: 20px;
     }
-    .url-msg {
-      font-size: 11px;
-      color: #10B981;
-      margin-top: 8px;
-      word-wrap: break-word;
-    }
     .hidden { display: none; }
   </style>
 </head>
@@ -130,23 +124,16 @@
     <div id="loadingView" class="hidden">
       <div class="spinner"></div>
       <div id="statusMsg" class="status-msg">Finding Jukebox...</div>
-      <div id="urlMsg" class="url-msg"></div> <!-- കാണിക്കാൻ പോകുന്ന ലിങ്ക് ഇവിടെ വരും -->
     </div>
   </div>
 
   <script>
-    // 🔥 നിങ്ങളുടെ FIREBASE DATABASE URL ഇവിടെ നൽകുക
     const FIREBASE_DB_URL = "https://pasco-cd68c-default-rtdb.asia-southeast1.firebasedatabase.app/";
 
-    function showLoading(msg, url = "") {
+    function showLoading(msg) {
       document.getElementById('pinView').classList.add('hidden');
       document.getElementById('loadingView').classList.remove('hidden');
       document.getElementById('statusMsg').innerText = msg;
-      if (url) {
-        document.getElementById('urlMsg').innerText = "Connecting to: " + url;
-      } else {
-        document.getElementById('urlMsg').innerText = "";
-      }
     }
 
     function showError(msg) {
@@ -164,8 +151,6 @@
 
       try {
         const cleanDbUrl = FIREBASE_DB_URL.replace(/\/$/, "");
-        
-        // 🚀 Cache ഒഴിവാക്കാൻ നിലവിലെ സമയവും (timestamp) & no-store പോളിസിയും ചേർത്തു
         const timestamp = new Date().getTime();
         const response = await fetch(`${cleanDbUrl}/jukeboxes/${pin}.json?_t=${timestamp}`, {
           cache: 'no-store'
@@ -174,14 +159,42 @@
         const data = await response.json();
 
         if (data && data.url) {
-          showLoading("Redirecting to server...", data.url);
+          showLoading("Connecting to Jukebox...");
           localStorage.setItem('jukebox_pin', pin);
-          
-          // പുതിയ ലിങ്കിലേക്ക് റീഡയറക്ട് ചെയ്യുന്നു
-          setTimeout(() => {
-            // window.location.replace ഉപയോഗിക്കുന്നത് Back അടിച്ചാൽ പഴയ പേജിലേക്ക് തന്നെ വരാതിരിക്കാനാണ്
-            window.location.replace(data.url);
-          }, 1200);
+
+          const rawUrl = data.url.replace(/\/$/, "");
+
+          try {
+            // 🚀 Bypassing Pinggy Warning Screen Directly via Header!
+            const appRes = await fetch(`${rawUrl}/?pin=${pin}`, {
+              headers: {
+                'X-Pinggy-No-Screen': '1',
+                'bypass-tunnel-reminder': '1'
+              },
+              cache: 'no-store'
+            });
+
+            if (appRes.ok) {
+              let html = await appRes.text();
+              const baseTag = `<base href="${rawUrl}/">`;
+              if (html.includes('<head>')) {
+                html = html.replace('<head>', '<head>' + baseTag);
+              } else {
+                html = baseTag + html;
+              }
+
+              // Render Jukebox UI seamlessly
+              document.open();
+              document.write(html);
+              document.close();
+              return;
+            }
+          } catch (e) {
+            console.error("Direct fetch failed, redirecting normally", e);
+          }
+
+          // Fallback
+          window.location.replace(rawUrl);
         } else {
           showError("❌ Jukebox with PIN '" + pin + "' is Offline or Invalid!");
         }
@@ -195,7 +208,6 @@
       fetchJukeboxUrl(pin);
     }
 
-    // QR കോഡ് വഴി ?pin=1234 എന്ന് വന്നാൽ നേരിട്ട് കണക്ട് ചെയ്യും
     window.onload = function() {
       const urlParams = new URLSearchParams(window.location.search);
       const pinParam = urlParams.get('pin');
