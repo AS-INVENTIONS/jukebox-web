@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Jukebox Connect</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body {
+      background-color: #090D16;
+      color: #FFFFFF;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .card {
+      background: #131B2E;
+      border: 1.5px solid #1E293B;
+      border-radius: 20px;
+      padding: 30px 24px;
+      width: 100%;
+      max-width: 380px;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    .logo-container {
+      display: inline-flex;
+      padding: 10px;
+      background: rgba(16, 185, 129, 0.15);
+      border-radius: 12px;
+      margin-bottom: 15px;
+    }
+    .title {
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 1.5px;
+      color: #10B981;
+      margin-bottom: 6px;
+    }
+    .subtitle {
+      font-size: 13px;
+      color: #94A3B8;
+      margin-bottom: 25px;
+    }
+    .input-group {
+      margin-bottom: 20px;
+    }
+    input {
+      width: 100%;
+      background: #090D16;
+      border: 1.5px solid #06B6D4;
+      border-radius: 12px;
+      padding: 14px;
+      color: #F59E0B;
+      font-size: 24px;
+      font-weight: bold;
+      text-align: center;
+      letter-spacing: 6px;
+      outline: none;
+      transition: all 0.3s;
+    }
+    input:focus {
+      border-color: #10B981;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.3);
+    }
+    button {
+      width: 100%;
+      background: #10B981;
+      color: #090D16;
+      border: none;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    button:hover {
+      background: #06B6D4;
+      transform: translateY(-2px);
+    }
+    .spinner {
+      width: 44px;
+      height: 44px;
+      border: 4px solid rgba(16, 185, 129, 0.1);
+      border-left-color: #10B981;
+      border-right-color: #06B6D4;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 20px auto;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .status-msg {
+      font-size: 14px;
+      color: #38BDF8;
+      margin-top: 15px;
+      min-height: 20px;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo-container">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+      </svg>
+    </div>
+    <div class="title">SMART JUKEBOX PRO</div>
+    <div class="subtitle">Remote Music Control Hub</div>
+
+    <!-- PIN Input View -->
+    <div id="pinView">
+      <div class="input-group">
+        <input type="number" id="pinInput" placeholder="PIN" maxlength="6" inputmode="numeric" autofocus>
+      </div>
+      <button onclick="handleConnect()">CONNECT</button>
+    </div>
+
+    <!-- Loading View -->
+    <div id="loadingView" class="hidden">
+      <div class="spinner"></div>
+      <div id="statusMsg" class="status-msg">Finding Jukebox...</div>
+    </div>
+  </div>
+
+  <script>
+    // 🔥 നിങ്ങളുടെ FIREBASE DATABASE URL ഇവിടെ നൽകുക
+    const FIREBASE_DB_URL = "https://YOUR-PROJECT-ID-default-rtdb.firebaseio.com/";
+
+    function showLoading(msg) {
+      document.getElementById('pinView').classList.add('hidden');
+      document.getElementById('loadingView').classList.remove('hidden');
+      document.getElementById('statusMsg').innerText = msg;
+    }
+
+    function showError(msg) {
+      document.getElementById('loadingView').classList.add('hidden');
+      document.getElementById('pinView').classList.remove('hidden');
+      alert(msg);
+    }
+
+    async function fetchJukeboxUrl(pin) {
+      if (!pin) {
+        showError("Please enter a PIN!");
+        return;
+      }
+      showLoading("Locating your Jukebox (" + pin + ")...");
+
+      try {
+        const cleanDbUrl = FIREBASE_DB_URL.replace(/\/$/, "");
+        const response = await fetch(`${cleanDbUrl}/jukeboxes/${pin}.json`);
+        const data = await response.json();
+
+        if (data && data.url) {
+          showLoading("Connecting to server...");
+          localStorage.setItem('jukebox_pin', pin);
+          setTimeout(() => {
+            window.location.href = data.url;
+          }, 800);
+        } else {
+          showError("❌ Jukebox with PIN '" + pin + "' is Offline or Invalid!");
+        }
+      } catch (err) {
+        showError("⚠️ Network error while connecting to database.");
+      }
+    }
+
+    function handleConnect() {
+      const pin = document.getElementById('pinInput').value.trim();
+      fetchJukeboxUrl(pin);
+    }
+
+    // QR കോഡ് വഴി ?pin=1234 എന്ന് വന്നാൽ നേരിട്ട് കണക്ട് ചെയ്യും
+    window.onload = function() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const pinParam = urlParams.get('pin');
+      
+      if (pinParam) {
+        document.getElementById('pinInput').value = pinParam;
+        fetchJukeboxUrl(pinParam);
+      } else {
+        const savedPin = localStorage.getItem('jukebox_pin');
+        if (savedPin) {
+          document.getElementById('pinInput').value = savedPin;
+        }
+      }
+    };
+  </script>
+</body>
+</html>
